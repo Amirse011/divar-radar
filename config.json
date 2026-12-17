@@ -1,0 +1,116 @@
+{
+ "chat_id": null,
+ "categories": [
+  {
+   "key": "shop_andisheh",
+   "url": "https://divar.ir/s/andisheh-new-town/buy-store/andishe-faz-1?business-type=personal%2C&districts=4097%2C4098%2C4095%2C4090%2C4094%2C4091"
+  },
+  {
+   "key": "shop_shahriar",
+   "url": "https://divar.ir/s/shahriar/buy-store?business-type=personal%2C&map_bbox=50.93538284301758%2C35.55047607421875%2C51.1674690246582%2C35.69331741333008&map_place_hash=1759%7C%7Cshop-sell%7C%7C"
+  },
+  {
+   "key": "apt_andisheh",
+   "url": "https://divar.ir/s/andisheh-new-town/buy-apartment/andishe-faz-1?business-type=personal%2C&districts=4090%2C4091%2C4094&map_bbox=50.959603%2C35.583267%2C51.09151%2C35.728256&map_place_hash=1764%7C4089%2C4090%2C4091%2C4094%2C4095%2C4097%2C4098%7Cshop-sell%7C%7C"
+  }
+ ],
+ "_form_cache": {
+  "https://divar.ir/s/andisheh-new-town/buy-store/andishe-faz-1?business-type=personal%2C&districts=4097%2C4098%2C4095%2C4090%2C4094%2C4091": {
+   "city": "1764",
+   "data": {
+    "business-type": {
+     "repeated_string": {
+      "value": [
+       "personal"
+      ]
+     }
+    },
+    "category": {
+     "str": {
+      "value": "shop-sell"
+     }
+    },
+    "districts": {
+     "repeated_string": {
+      "value": [
+       "4089",
+       "4090",
+       "4091",
+       "4094",
+       "4095",
+       "4097",
+       "4098"
+      ]
+     }
+    }
+   }
+  },
+  "https://divar.ir/s/shahriar/buy-store?business-type=personal%2C&map_bbox=50.93538284301758%2C35.55047607421875%2C51.1674690246582%2C35.69331741333008&map_place_hash=1759%7C%7Cshop-sell%7C%7C": {
+   "city": "1759",
+   "data": {
+    "bbox": {
+     "repeated_float": {
+      "value": [
+       {
+        "value": 50.935383
+       },
+       {
+        "value": 35.550476
+       },
+       {
+        "value": 51.16747
+       },
+       {
+        "value": 35.693317
+       }
+      ]
+     }
+    },
+    "business-type": {
+     "repeated_string": {
+      "value": [
+       "personal"
+      ]
+     }
+    },
+    "category": {
+     "str": {
+      "value": "shop-sell"
+     }
+    },
+    "map_free_roaming": {
+     "boolean": {
+      "value": true
+     }
+    }
+   }
+  },
+  "https://divar.ir/s/andisheh-new-town/buy-apartment/andishe-faz-1?business-type=personal%2C&districts=4090%2C4091%2C4094&map_bbox=50.959603%2C35.583267%2C51.09151%2C35.728256&map_place_hash=1764%7C4089%2C4090%2C4091%2C4094%2C4095%2C4097%2C4098%7Cshop-sell%7C%7C": {
+   "city": "1764",
+   "data": {
+    "business-type": {
+     "repeated_string": {
+      "value": [
+       "personal"
+      ]
+     }
+    },
+    "category": {
+     "str": {
+      "value": "apartment-sell"
+     }
+    },
+    "districts": {
+     "repeated_string": {
+      "value": [
+       "4089",
+       "4090",
+       "4091",
+       "4094"
+      ]
+     }
+    }
+   }
+  }
+ }
+}
