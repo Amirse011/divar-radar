@@ -1,0 +1,55 @@
+name: radar
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: radar
+  cancel-in-progress: false
+permissions:
+  actions: write
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q -r requirements.txt
+      - name: Restore data
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: radar-data-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-data-
+      - name: Seed data (first run only)
+        if: hashFiles('data/state.json') == ''
+        env:
+          SEED_STATE: ${{ secrets.SEED_STATE }}
+          SEED_COOKIES: ${{ secrets.SEED_COOKIES }}
+        run: |
+          mkdir -p data
+          echo "$SEED_STATE" | base64 -d | gunzip > data/state.json
+          echo "$SEED_COOKIES" | base64 -d > data/cookies.txt
+      - name: Radar
+        env:
+          RADAR_DIR: data
+          RADAR_CONFIG: config.json
+          PROXY_URL: ${{ secrets.PROXY_URL }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          RUN_SECONDS: '20400'
+        run: python3 -u runner.py
+      - name: Save data
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: radar-data-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Chain next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run radar.yml --ref ${{ github.ref_name }} || true
