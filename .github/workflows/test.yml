@@ -1,0 +1,11 @@
+name: relay-test
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PROXY_URL: ${{ secrets.PROXY_URL }}
+        run: |
+          curl -s -o /dev/null -w 'divar via relay: %{http_code}\n' --max-time 30 -x "$PROXY_URL" https://api.divar.ir/v8/postlist/w/search -X POST -H 'content-type: application/json' -d '{"city_ids":["1764"]}'
+          curl -s -o /dev/null -w 'telegram: %{http_code}\n' --max-time 20 https://api.telegram.org/
