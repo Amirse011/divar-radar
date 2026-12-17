@@ -14,6 +14,8 @@ def nightly_due():
         radar.mutate(lambda s: s.__setitem__('last_nightly', yday))
 
 def main():
+    if not os.environ.get('TG_TOKEN') or not os.environ.get('PROXY_URL'):
+        raise SystemExit('missing TG_TOKEN or PROXY_URL secret')
     hb = radar.load_state().get('heartbeat', 0); gap = (time.time() - hb) / 60
     print(f'start; last check {gap:.0f} min ago')
     if hb and gap > 35: radar.alert(f'رادار {gap:.0f} دقیقه چک نکرده بود و الان دوباره روشن شد.', 'gap', 0)
