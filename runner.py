@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""GitHub Actions runner: keeps the radar watching for RUN_SECONDS, sends the nightly MelkBan file after Tehran midnight."""
+import os, time, datetime as dt
+import radar
+
+END = time.time() + int(os.environ.get('RUN_SECONDS', '20400'))
+
+def nightly_due():
+    st = radar.load_state(); now = radar.now()
+    yday = (now.date() - dt.timedelta(days=1)).isoformat()
+    if st.get('last_nightly') != yday and now.hour < 6:
+        try: radar.nightly(yday)
+        except Exception as e: print('nightly err', e); radar.alert(f'ارسال فایل شبانه ملک‌بان خطا داد: {str(e)[:120]}', 'nightly')
+        radar.mutate(lambda s: s.__setitem__('last_nightly', yday))
+
+def main():
+    hb = radar.load_state().get('heartbeat', 0); gap = (time.time() - hb) / 60
+    print(f'start; last check {gap:.0f} min ago')
+    if hb and gap > 35: radar.alert(f'رادار {gap:.0f} دقیقه چک نکرده بود و الان دوباره روشن شد.', 'gap', 0)
+    # prune old 'seen' entries (older than 10 days) to keep state small
+    cut = (radar.now().date() - dt.timedelta(days=10)).isoformat()
+    radar.mutate(lambda s: s.__setitem__('seen', {k: v for k, v in s.get('seen', {}).items() if v >= cut}))
+    while time.time() < END - 60:
+        nightly_due()
+        chunk = int(min(1800, END - time.time() - 30))
+        if chunk < 60: break
+        try: radar.watch(chunk)
+        except Exception as e: print('runner err', e); time.sleep(30)
+    print('done')
+
+if __name__ == '__main__':
+    main()
