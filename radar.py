@@ -351,6 +351,7 @@ def send(verdict_file=None, V=None, pending=None, clear_review=True):
         if dup: print(p['token'], 'DUP of', dup); continue
         n = sum(1 for x in st['sent'].values() if x['cat'] == p['cat'] and x['date'] in (today.isoformat(), yday.isoformat()))
         if n >= MAX_PER_CAT: print('cap reached', p['cat']); continue
+        if p.get('contact_uuid') in st.get('agency_uuids', {}) and V[p['token']].get('reason') == 'auto': print(p['token'], 'BLOCKED agency poster'); continue
         phone, ps = get_phone(p); time.sleep(1)
         if ps == 'captcha':
             mutate(lambda s: s.setdefault('retry', {}).__setitem__(p['token'], p)); print(p['token'], 'CAPTCHA, retry next run'); continue
@@ -389,7 +390,11 @@ def send(verdict_file=None, V=None, pending=None, clear_review=True):
             sf = f'{STORE}/{day}.json'; arr = json.load(open(sf)) if os.path.exists(sf) else []
             arr.append(rec); json.dump(arr, open(sf, 'w'), ensure_ascii=False, indent=1)
             st['sent'][p['token']] = {'cat': p['cat'], 'date': p['date'], 'sent_day': day, 'phone_status': ps, 'phone': phone}
-            _rec = {'cat': p['cat'], 'date': p['date'], 'sent_day': day, 'phone_status': ps, 'phone': phone}
+            _rec = {'cat': p['cat'], 'date': p['date'], 'sent_day': day, 'phone_status': ps, 'phone': phone, 'cu': p.get('contact_uuid'), 'tail': [l.strip() for l in (p.get('description') or '').splitlines() if l.strip()][-2:]}
+            try:
+                tg('sendMessage', {'chat_id': st['chat_id'], 'text': f"⬆️ {H.escape((p.get('title') or '')[:60])}", 'parse_mode': 'HTML',
+                                   'reply_markup': {'inline_keyboard': [[{'text': '❌ املاکه', 'callback_data': f"ag:{p['token']}"}, {'text': '✅ مالکه', 'callback_data': f"ok:{p['token']}"}]]}})
+            except Exception as e: print('kb err', e)
             _fps = {f: p['token'] for f in (fp_title(p), fp_desc(p), fpp) if f}
             def _sent(s):
                 s['file_code'] = max(s.get('file_code', 0), st['file_code'])
@@ -483,6 +488,68 @@ def note_poster(p):
         if len(l) >= 2: s.setdefault('agency_uuids', {})[cu] = l[:5]
     mutate(_m)
 
+# ---------- Telegram bot: feedback buttons + commands ----------
+def _learn_agency(tk, st):
+    rec = st.get('sent', {}).get(tk) or {}
+    def _m(s):
+        if rec.get('cu'): s.setdefault('agency_uuids', {})[rec['cu']] = [tk]
+        pd = re.sub(r'\D', '', en(rec.get('phone') or ''))[-10:]
+        if pd: s.setdefault('agency_phones', {})[pd] = f'amir marked {tk}'
+        sigs = s.setdefault('agency_sigs', [])
+        for l in rec.get('tail', []):
+            l = l.strip(' \t"«»|-–—.:')
+            if 6 <= len(l) <= 40 and l not in sigs and not re.fullmatch(r'[0-9۰-۹\s,،.]+', l): sigs.append(l)
+        s.setdefault('marked', {})[tk] = 'agency'
+    mutate(_m)
+
+def bot_send_link(tk, chat):
+    c, j = req(f'https://api.divar.ir/v8/posts-v2/web/{tk}', auth=True)
+    if c != 200: tg('sendMessage', {'chat_id': chat, 'text': f'آگهی {tk} باز نشد (کد {c}).'}); return
+    p = parse_post(tk, j); p['fresh'] = True; p['hints'] = []
+    cat = 'shop_andisheh' if 'مغازه' in (p.get('title') or '') or 'تجاری' in (p.get('title') or '') else 'apt_andisheh'
+    p['cat'] = cat
+    mutate(lambda s: s.get('sent', {}).pop(tk, None))
+    send(V={tk: {'owner': True, 'reason': 'amir-link'}}, pending=[p], clear_review=False)
+    if tk not in load_state().get('sent', {}): tg('sendMessage', {'chat_id': chat, 'text': 'این آگهی فرستاده نشد (متنش عبارت قطعی املاک داره یا شماره‌اش مال املاکه).'})
+
+def poll_bot(wait=0):
+    st = load_state(); chat = st.get('chat_id')
+    if not chat: return
+    if 'tg_offset' not in st:  # first time: skip old messages
+        old = tg('getUpdates', {'timeout': 0}).get('result') or []
+        mutate(lambda s: s.__setitem__('tg_offset', (old[-1]['update_id'] + 1) if old else 0)); return
+    r = tg('getUpdates', {'offset': st.get('tg_offset', 0), 'timeout': wait, 'allowed_updates': ['message', 'callback_query']})
+    for u in r.get('result', []) or []:
+        mutate(lambda s: s.__setitem__('tg_offset', u['update_id'] + 1))
+        cq = u.get('callback_query')
+        if cq:
+            if str((cq.get('message') or {}).get('chat', {}).get('id')) != str(chat): continue
+            kind, _, tk = (cq.get('data') or '').partition(':')
+            if kind == 'ag':
+                _learn_agency(tk, load_state()); msg = 'ثبت شد؛ از این آگهی‌دهنده و این شماره دیگه نمی‌فرستم.'
+            else:
+                mutate(lambda s: s.setdefault('marked', {}).__setitem__(tk, 'owner')); msg = 'ممنون 👍'
+            tg('answerCallbackQuery', {'callback_query_id': cq['id'], 'text': msg})
+            m = cq.get('message') or {}
+            tg('editMessageText', {'chat_id': chat, 'message_id': m.get('message_id'), 'text': (m.get('text') or '') + ('\n❌ علامت خورد: املاک' if kind == 'ag' else '\n✅ علامت خورد: مالک')})
+            continue
+        m = u.get('message') or {}
+        if str(m.get('chat', {}).get('id')) != str(chat): continue
+        t = (m.get('text') or '').strip()
+        lk = re.search(r'divar\.ir/v/(?:[^/\s]+/)?([A-Za-z0-9_-]{8})', t)
+        if lk:
+            tg('sendMessage', {'chat_id': chat, 'text': 'در حال گرفتن آگهی با شماره…'})
+            try: bot_send_link(lk.group(1), chat)
+            except Exception as e: tg('sendMessage', {'chat_id': chat, 'text': f'خطا: {str(e)[:100]}'})
+        elif t.startswith('/status') or t in ('وضعیت', 'status'):
+            st = load_state(); today = now().date().isoformat()
+            gap = (time.time() - (st.get('heartbeat') or 0)) / 60
+            n = sum(1 for v in st['sent'].values() if v.get('sent_day') == today)
+            ag = len(st.get('agency_uuids', {})) + len(st.get('agency_phones', {}))
+            tg('sendMessage', {'chat_id': chat, 'text': f'✅ رادار روشنه\nآخرین بررسی: {gap:.0f} دقیقه پیش\nارسال امروز: {n} آگهی\nآگهی‌دهنده/شماره املاک شناخته‌شده: {ag}\nهر ۲ دقیقه چک می‌کنم.'})
+        elif t.startswith('/start') or t.startswith('/help') or t == 'راهنما':
+            tg('sendMessage', {'chat_id': chat, 'text': '🤖 رادار دیوار\n• آگهی‌های مالک (اندیشه فاز ۱ و شهریار) خودکار با عکس و شماره میاد.\n• زیر هر آگهی «❌ املاکه» بزن تا اون آگهی‌دهنده و شماره دیگه نیاد و فیلتر یاد بگیره.\n• لینک هر آگهی دیوار رو بفرستی، با شماره برات می‌فرستمش.\n• /status وضعیت رادار.'})
+
 def watch(total=1080, every=120):
     end = time.time() + total
     while time.time() < end:
@@ -507,7 +574,9 @@ def watch(total=1080, every=120):
             if rq >= 3: alert(f'{rq} آگهی پشت کپچا/خطای شماره گیر کرده‌اند. لطفاً به Hark سر بزن.', 'captcha')
         except Exception as e:
             print('watch err', e); alert(f'خطا در بررسی آگهی‌ها: {str(e)[:150]}', 'err')
-        time.sleep(max(5, every - (time.time() - t0)))
+        while time.time() - t0 < every - 3:
+            try: poll_bot(int(min(25, max(1, every - (time.time() - t0) - 3))))
+            except Exception as e: print('bot err', e); time.sleep(10)
 
 if __name__ == '__main__':
     a = sys.argv[1:]
