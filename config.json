@@ -115,6 +115,10 @@
  },
  "force_send": [
   {
+   "token": "waf8ZL_x",
+   "cat": "shop_andisheh"
+  },
+  {
    "token": "wakwt4qT",
    "cat": "apt_andisheh"
   }
