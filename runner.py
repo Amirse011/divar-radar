@@ -34,6 +34,13 @@ def main():
     cut = (radar.now().date() - dt.timedelta(days=10)).isoformat()
     radar.mutate(lambda s: s.__setitem__('seen', {k: v for k, v in s.get('seen', {}).items() if v >= cut}))
     force_send()
+    bf = radar.CFG.get('backfill')
+    if bf and radar.load_state().get('backfill_done') != bf.get('id'):
+        try:
+            ch, n = radar.backfill(bf.get('days', 3), bf.get('max_age', 7))
+            radar.tg('sendMessage', {'chat_id': radar.load_state()['chat_id'], 'text': f'🔁 بازبینی {bf.get("days", 3)} روز اخیر (با نردبانی‌ها) تموم شد: {ch} آگهی دیگه چک شد، {n} آگهی مالک جدید فرستاده شد.'})
+        except Exception as e: print('backfill err', e)
+        radar.mutate(lambda s: s.__setitem__('backfill_done', bf.get('id')))
     while time.time() < END - 60:
         nightly_due()
         chunk = int(min(1800, END - time.time() - 30))
