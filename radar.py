@@ -372,7 +372,7 @@ def send(verdict_file=None, V=None, pending=None, clear_review=True):
                 mutate(lambda s: s.setdefault('agency_phones', {}).__setitem__(pd, _v)); print(p['token'], 'BLOCKED agency phone', pd); continue
         imgs = fetch_jpgs(p)
         txt = details(p, phone, ps)
-        fits = len(re.sub(r'<[^>]+>', '', txt)) <= 1000
+        fits = False  # Telegram collapses long captions; always send full text as its own message
         r = {'ok': True}
         if len(imgs) >= 2:
             media = [{'type': 'photo', 'media': f'attach://f{i}'} for i in range(len(imgs))]
