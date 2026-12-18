@@ -13,6 +13,17 @@ def nightly_due():
         except Exception as e: print('nightly err', e); radar.alert(f'ارسال فایل شبانه ملک‌بان خطا داد: {str(e)[:120]}', 'nightly')
         radar.mutate(lambda s: s.__setitem__('last_nightly', yday))
 
+def force_send():
+    for f in radar.CFG.get('force_send', []):
+        tk, cat = f['token'], f['cat']
+        if tk in radar.load_state().get('sent', {}): continue
+        try:
+            c, j = radar.req(f'https://api.divar.ir/v8/posts-v2/web/{tk}', auth=True)
+            if c != 200: print('force detail', tk, c); continue
+            p = radar.parse_post(tk, j); p['cat'] = cat; p['fresh'] = True; p['hints'] = []
+            radar.send(V={tk: {'owner': True, 'reason': 'amir'}}, pending=[p], clear_review=False)
+        except Exception as e: print('force err', tk, e)
+
 def main():
     if not os.environ.get('TG_TOKEN') or not os.environ.get('PROXY_URL'):
         raise SystemExit('missing TG_TOKEN or PROXY_URL secret')
@@ -22,6 +33,7 @@ def main():
     # prune old 'seen' entries (older than 10 days) to keep state small
     cut = (radar.now().date() - dt.timedelta(days=10)).isoformat()
     radar.mutate(lambda s: s.__setitem__('seen', {k: v for k, v in s.get('seen', {}).items() if v >= cut}))
+    force_send()
     while time.time() < END - 60:
         nightly_due()
         chunk = int(min(1800, END - time.time() - 30))
