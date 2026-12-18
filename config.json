@@ -112,5 +112,11 @@
     }
    }
   }
- }
+ },
+ "force_send": [
+  {
+   "token": "wakwt4qT",
+   "cat": "apt_andisheh"
+  }
+ ]
 }
