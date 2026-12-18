@@ -51,7 +51,7 @@ def form_data_for(url):
     return cache[url]
 
 SF = [0]
-def search(city, data, max_pages=4):
+def search(city, data, max_pages=4, deep=False):
     toks, pag = [], None
     for _ in range(max_pages):
         body = {"city_ids": [city], "search_data": {"form_data": {"data": data}, "server_payload": {"@type": "type.googleapis.com/widgets.SearchData.ServerPayload", "additional_form_data": {"data": {"sort": {"str": {"value": "sort_date"}}}}}}}
@@ -70,6 +70,8 @@ def search(city, data, max_pages=4):
                 b = d.get('bottom_description_text') or ''
                 if 'روز پیش' in b or 'هفته' in b or 'ماه' in b: old += 1
         pag = j.get('pagination', {}).get('data')
+        if deep:
+            old = sum(1 for w in j.get('list_widgets', []) if w.get('widget_type') == 'POST_ROW' and re.search(r'هفته|ماه', (w['data'].get('bottom_description_text') or '')))
         if old >= 5 or not j.get('pagination', {}).get('has_next_page'): break
         time.sleep(1.2)
     return list(dict.fromkeys(toks))
@@ -552,6 +554,35 @@ def poll_bot(wait=0):
             tg('sendMessage', {'chat_id': chat, 'text': f'✅ رادار روشنه\nآخرین بررسی: {gap:.0f} دقیقه پیش\nارسال امروز: {n} آگهی\nآگهی‌دهنده/شماره املاک شناخته‌شده: {ag}\nهر ۲ دقیقه چک می‌کنم.'})
         elif t.startswith('/start') or t.startswith('/help') or t == 'راهنما':
             tg('sendMessage', {'chat_id': chat, 'text': '🤖 رادار دیوار\n• آگهی‌های مالک (اندیشه فاز ۱ و شهریار) خودکار با عکس و شماره میاد.\n• زیر هر آگهی «❌ املاکه» بزن تا اون آگهی‌دهنده و شماره دیگه نیاد و فیلتر یاد بگیره.\n• لینک هر آگهی دیوار رو بفرستی، با شماره برات می‌فرستمش.\n• /status وضعیت رادار.'})
+
+def backfill(days=3, max_age=7, pages=6):
+    """one-off: re-scan the last few days (incl. bumped ads) and send owner ads never sent"""
+    st = load_state(); sent_n = 0; checked = 0
+    for cat in CFG['categories']:
+        f = form_data_for(cat['url'])
+        toks = search(f['city'], f['data'], pages, deep=True)
+        todo = [t for t in toks if t not in st['sent']]
+        print('backfill', cat['key'], 'list', len(toks), 'unsent', len(todo))
+        for tk in todo:
+            c, j = req(f'https://api.divar.ir/v8/posts-v2/web/{tk}', auth=True); time.sleep(0.8)
+            if c != 200: print(' bf detail err', tk, c); continue
+            p = parse_post(tk, j); p['cat'] = cat['key']; checked += 1
+            mutate(lambda s: s.setdefault('seen', {}).setdefault(tk, p.get('date') or now().date().isoformat()))
+            rel = (p.get('posted') or '').split(' در ')[0]
+            m = re.search(r'([0-9۰-۹]+)\s*روز', rel)
+            age = int(en(m.group(1))) if m else (0 if any(w in rel for w in ('لحظات', 'دقایق', 'دقیقه', 'ساعت', 'ربع', 'دیروز')) else 99)
+            if age > max_age: continue
+            try: note_poster(p)
+            except Exception: pass
+            v, why = classify(p, load_state())
+            print(' bf', tk, age, 'd', v, why, (p.get('title') or '')[:40])
+            if v != 'owner': continue
+            p['fresh'] = True; p['hints'] = []
+            before = len(load_state()['sent'])
+            send(V={tk: {'owner': True, 'reason': 'backfill'}}, pending=[p], clear_review=False)
+            sent_n += len(load_state()['sent']) - before
+    print('backfill done checked', checked, 'sent', sent_n)
+    return checked, sent_n
 
 def watch(total=1080, every=120):
     end = time.time() + total
