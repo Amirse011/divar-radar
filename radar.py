@@ -144,6 +144,8 @@ def collect(pages=4, quiet=False):
                 if c in (401, 403): alert('ورود به حساب دیوار منقضی شده یا مسدود است؛ برای ورود دوباره به Hark سر بزن.', 'auth')
                 continue
             p = parse_post(tk, j); p['cat'] = cat['key']
+            try: note_poster(p)
+            except Exception as e: print('poster err', e)
             _d = p.get('date') or today.isoformat()
             mutate(lambda s: s.setdefault('seen', {}).__setitem__(tk, _d))
             if not p['fresh']: continue
@@ -426,19 +428,60 @@ def alert(text, key='gen', every=3600):
     r = tg('sendMessage', {'chat_id': st['chat_id'], 'text': '⚠️ رادار دیوار: ' + text})
     mutate(lambda s: s.setdefault('alerts', {}).__setitem__(key, time.time())); print('alert', key, r.get('ok'))
 
-EMO = '✅⭕❇✨⭐🔸🔹💎🌟🏆📣🔥'
-def auto_owner(p, st=None):
-    if p['hints']: return False
+# ---------- owner / agency classifier (v2, 2026-12-18) ----------
+# Owner offering commission to agencies ("if sold by local agencies, 2% is paid") = owner sign (Amir, 2026-12-18)
+OWNER_COMMISSION = re.compile(r'(در\s*صورت|اگر|چنانچه)[^.\n]{0,60}(املاک|دفاتر|دفتر|مشاور|بنگاه)[^.\n]{0,80}(کمیسیون|درصد|حق\s*الزحمه|پورسانت)[^.\n]{0,40}|(کمیسیون|پورسانت|حق\s*الزحمه)[^.\n]{0,30}(به\s*)?(املاک|همکاران|مشاور)[^.\n]{0,30}(پرداخت|داده|میدم|می‌دهم|میدهم)[^.\n]{0,20}')
+STRONG_AGENCY = re.compile(r'کارشناس\s*(تخصصی|ملک|املاک|ارشد)|مشاور\s*(تخصصی|ارشد|شما)|[\u0600-\u06FF]+\s*هستم\s*[،,]?\s*(کارشناس|مشاور)|کارشناس\s*(فروش|فایل|ملک|املاک)?\s*[:：]|کارشناس\s*فروش|مشاور\s*(فروش|املاک|ملک|شما)|مشاورین|مشاوران|دپارتمان|گروه\s*(املاک|مسکن|ساختمانی|مشاوره)|(املاک|مسکن|مشاور\s*املاک)\s+[\u0600-\u06FF]{2,}\s*(\n|$|\||،)|آژانس|بنگاه|فایل(‌|\s)?(های)?\s*(مشابه|بیشتر|دیگر|متنوع)|سایر\s*فایل|موارد\s*(مشابه|دیگر)|کد\s*(ملک|آگهی)?\s*[:：]?\s*[0-9۰-۹]{2,}|بازدید\s*همه\s*روزه|همین\s*(الان|حالا)\s*تماس|مشاوره\s*(رایگان|تخصصی)|در\s*خدمت\s*شما\s*هستیم|با\s*ما\s*تماس|تیم\s*(ما|فروش|املاک)|اینستاگرام|پیج|کانال|اینستا|instagram|@[A-Za-z_]{3,}')
+OWNER_WORDS = re.compile(r'مالک\s*(هستم|هستیم)|مالکم|خود\s*مالک|از\s*مالک|مستقیم(\s*از)?\s*مالک|توسط\s*مالک|صاحب\s*(ملک|مغازه|واحد)\s*(هستم|ام)|بدون\s*واسطه|بدون\s*دخالت\s*املاک|میفروشم|می‌فروشم|می\s*فروشم|به\s*(علت|دلیل)\s*(مهاجرت|نیاز|بدهی|جابجایی|جابه\s*جایی|خرید)|نیاز\s*مالی|خودم|ساکن\s*(هستم|هستیم)|منزل\s*خودم')
+SOFT_AGENCY = re.compile(r'فوری|ویژه|استثنایی|استثنائی|بی‌نظیر|بی\s*نظیر|فرصت|سرمایه\s*گذاری|سرمایه‌گذاری|لوکیشن|از\s*دست\s*ند|اطلاعات\s*بیشتر|هماهنگی|خانم\s|آقای\s|خرید\s*=|بازدید\s*=|\||✨|واتس|تلگرام|سایت|همکار')
+EMO = '✅⭕❇✨⭐🔸🔹💎🌟🏆📣🔥⚜▪↙❌❗⬅🔴🟢🔵☑✔💥🏢🏠📞☎📍♦▫❤◾◽🔶🔷👈👌🌹'
+
+def classify(p, st=None):
+    """returns (verdict, reasons): verdict in owner / agency / unsure"""
     st = st or load_state()
-    d = p.get('description') or ''
-    if any(g in d for g in st.get('agency_sigs', [])): return False
-    t = (p.get('title', '') + '\n' + (p.get('description') or ''))
-    if sum(t.count(e) for e in EMO) >= 3: return False
-    if re.search(r'09\d{9}|۰۹[۰-۹]{9}', t): return False
-    if re.search(r'تماس\s*نگیر|همکار|هزینه|خرید\s*=|بازدید\s*=|مسکن|املاک|ملک\s|گروه|هماهنگ|اطلاعات\s*بیشتر|از\s*دست\s*ند|فرصت|لوکیشن|تماس\s*بگیر|مشاوره|سرمایه\s*گذاری|سرمایه‌گذاری|\||✨|اینستاگرام|کانال|تلگرام|واتس|سایت|ویژه|استثنایی|بی‌نظیر|بی\s*نظیر|فوری|کارشناس|خانم\s|آقای\s', t): return False
-    if len(t) > 900: return False
-    if p['rows'].get('تصویر‌ها برای همین ملک است؟') == 'خیر': return False
-    return True
+    title = p.get('title') or ''; d = p.get('description') or ''
+    t = title + '\n' + d
+    R = []
+    # remove the owner-commission sentence first, so its words (املاک/کمیسیون/دفاتر) don't count against it
+    own_com = OWNER_COMMISSION.search(t)
+    tc = OWNER_COMMISSION.sub(' ', t) if own_com else t
+    # --- hard agency ---
+    if HARD_AGENCY.search(tc): return 'agency', ['hard phrase']
+    m = STRONG_AGENCY.search(tc)
+    if m: return 'agency', [f'strong: {m.group(0)[:30]}']
+    if any(g in d for g in st.get('agency_sigs', [])): return 'agency', ['learned signature']
+    cu = p.get('contact_uuid')
+    if cu and cu in st.get('agency_uuids', {}): return 'agency', ['poster is a known agency']
+    if cu:
+        others = [k for k in st.get('uuids', {}).get(cu, []) if k != p['token']]
+        if others: return 'agency', [f'same poster has other listings {others[:2]}']
+    if re.search(r'(09|۰۹)[0-9۰-۹]{9}', tc): return 'agency', ['phone number in text']
+    emo = sum(tc.count(e) for e in EMO)
+    if emo >= 5: return 'agency', [f'{emo} decorative emoji']
+    if p['rows'].get('تصویر‌ها برای همین ملک است؟') == 'خیر' or p['rows'].get('تصویر\u200cها برای همین ملک است؟') == 'خیر': return 'agency', ['photos not of this property']
+    # --- soft scoring ---
+    soft = len(set(x.group(0) for x in SOFT_AGENCY.finditer(tc))) + (1 if emo >= 2 else 0) + (1 if len(t) > 900 else 0)
+    soft += len([h for h in hints({**p, 'title': title, 'description': OWNER_COMMISSION.sub(' ', d)}) if 'نظر امیر' not in h])
+    own = (3 if own_com else 0) + (2 if OWNER_WORDS.search(tc) else 0) + (1 if len(d) < 350 and emo == 0 else 0)
+    R = [f'own={own}', f'soft={soft}']
+    if own_com: R.append('owner offers commission to agencies')
+    if soft == 0 or own > soft or (soft == 1 and own >= 1): return 'owner', R
+    return 'unsure', R
+
+def auto_owner(p, st=None):
+    v, why = classify(p, st)
+    p['_why'] = why
+    return v == 'owner'
+
+def note_poster(p):
+    """remember which listings each poster (contact_uuid) has; a poster with 2+ different listings is an agency"""
+    cu = p.get('contact_uuid')
+    if not cu: return
+    def _m(s):
+        u = s.setdefault('uuids', {}); l = u.setdefault(cu, [])
+        if p['token'] not in l: l.append(p['token'])
+        if len(l) >= 2: s.setdefault('agency_uuids', {})[cu] = l[:5]
+    mutate(_m)
 
 def watch(total=1080, every=120):
     end = time.time() + total
@@ -449,13 +492,13 @@ def watch(total=1080, every=120):
             pend = collect(pages=2 if gap > 600 else 1, quiet=True)
             mutate(lambda s: s.__setitem__('heartbeat', time.time()))
             st = load_state()
-            auto = {p['token']: {'owner': True, 'reason': 'auto'} for p in pend if p['token'] not in st.get('review', {}) and auto_owner(p, st)}
-            add = {p['token']: p for p in pend if p['token'] not in auto and p['token'] not in st.get('retry', {})}
-            if add:
-                def _add(s):
-                    for k, v in add.items():
-                        if k not in s.get('retry', {}): s.setdefault('review', {})[k] = v
-                mutate(_add)
+            auto = {}
+            for p in pend:
+                if p['token'] in st.get('sent', {}): continue
+                ok = auto_owner(p, st)
+                print(now().strftime('%H:%M'), p['token'], 'OWNER' if ok else 'skip', p.get('_why'), (p.get('title') or '')[:40])
+                if ok: auto[p['token']] = {'owner': True, 'reason': 'auto'}
+            mutate(lambda s: s.__setitem__('review', {}))
             if auto:
                 print(now().strftime('%H:%M'), 'auto-send', list(auto))
                 send(V=auto, pending=[p for p in pend if p['token'] in auto], clear_review=False)
