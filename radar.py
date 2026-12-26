@@ -51,14 +51,16 @@ def form_data_for(url):
     return cache[url]
 
 SF = [0]
-def search(city, data, max_pages=4, deep=False):
+def search(city, data, max_pages=4, deep=False, label=''):
     toks, pag = [], None
     for _ in range(max_pages):
         body = {"city_ids": [city], "search_data": {"form_data": {"data": data}, "server_payload": {"@type": "type.googleapis.com/widgets.SearchData.ServerPayload", "additional_form_data": {"data": {"sort": {"str": {"value": "sort_date"}}}}}}}
         if pag: body["pagination_data"] = pag
         c, j = req('https://api.divar.ir/v8/postlist/w/search', body)
+        if c == 0 or c >= 500:  # relay/network hiccup (code 0 = curl got no answer): retry once
+            time.sleep(3); c, j = req('https://api.divar.ir/v8/postlist/w/search', body)
         if c != 200:
-            print('search error', c, str(j)[:200]); SF[0] += 1
+            print('search error', label, c, str(j)[:200]); SF[0] += 1
             if SF[0] >= 4: alert(f'جستجوی دیوار چند بار پشت سر هم جواب نداد (کد {c})؛ شاید رله یا دیوار مشکل دارد.', 'search')
             break
         SF[0] = 0
@@ -139,7 +141,7 @@ def collect(pages=4, quiet=False):
     for cat in CFG['categories']:
         f = form_data_for(cat['url'])
         sent_cnt = sum(1 for v in st['sent'].values() if v['cat'] == cat['key'] and v['date'] in (today.isoformat(), yday.isoformat()))
-        toks = search(f['city'], f['data'], pages)
+        toks = search(f['city'], f['data'], pages, label=cat['key'])
         new = [t for t in toks if t not in st['seen']]
         if not quiet or new: print(cat['key'], 'found', len(toks), 'new', len(new), 'sent(yday+today)', sent_cnt)
         for tk in new:
