@@ -205,9 +205,9 @@ def fetch_jpgs(p, n=10):
             except Exception: continue
     return paths
 
-LABEL = {'shop_andisheh': '🏪 مغازه شخصی | اندیشه فاز ۱', 'shop_shahriar': '🏪 مغازه شخصی | شهریار', 'apt_andisheh': '🏠 مسکونی شخصی | اندیشه فاز ۱'}
+LABEL = {'shop_andisheh': '🏪 مغازه شخصی | اندیشه فاز ۱', 'shop_shahriar': '🏪 مغازه شخصی | شهریار', 'apt_andisheh': '🏠 مسکونی شخصی | اندیشه فاز ۱', 'villa_andisheh3': '🏡 ویلایی شخصی | اندیشه فاز ۳'}
 
-AREA = {'shop_andisheh': ('🏢', 'تجاری', 'اندیشه فاز ۱'), 'shop_shahriar': ('🏢', 'تجاری', 'شهریار'), 'apt_andisheh': ('🏠', 'مسکونی', 'اندیشه فاز ۱')}
+AREA = {'shop_andisheh': ('🏢', 'تجاری', 'اندیشه فاز ۱'), 'shop_shahriar': ('🏢', 'تجاری', 'شهریار'), 'apt_andisheh': ('🏠', 'مسکونی', 'اندیشه فاز ۱'), 'villa_andisheh3': ('🏡', 'ویلایی', 'اندیشه فاز ۳')}
 SKIP_ROWS = ('متراژ', 'قیمت کل', 'قیمت هر متر', 'تصویر', 'قیمت')
 LINE = '━━━━━━━━━━━━━━'
 
