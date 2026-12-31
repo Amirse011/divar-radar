@@ -12,6 +12,10 @@
   {
    "key": "apt_andisheh",
    "url": "https://divar.ir/s/andisheh-new-town/buy-apartment/andishe-faz-1?business-type=personal%2C&districts=4090%2C4091%2C4094&map_bbox=50.959603%2C35.583267%2C51.09151%2C35.728256&map_place_hash=1764%7C4089%2C4090%2C4091%2C4094%2C4095%2C4097%2C4098%7Cshop-sell%7C%7C"
+  },
+  {
+   "key": "villa_andisheh3",
+   "url": "https://divar.ir/s/andisheh-new-town/buy-villa/andishe-faz-3?business-type=personal%2C"
   }
  ],
  "_form_cache": {
@@ -107,6 +111,30 @@
        "4090",
        "4091",
        "4094"
+      ]
+     }
+    }
+   }
+  },
+  "https://divar.ir/s/andisheh-new-town/buy-villa/andishe-faz-3?business-type=personal%2C": {
+   "city": "1764",
+   "data": {
+    "business-type": {
+     "repeated_string": {
+      "value": [
+       "personal"
+      ]
+     }
+    },
+    "category": {
+     "str": {
+      "value": "house-villa-sell"
+     }
+    },
+    "districts": {
+     "repeated_string": {
+      "value": [
+       "4097"
       ]
      }
     }
